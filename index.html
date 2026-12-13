@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Présentation du Serveur Discord</title>
+  <style>
+    :root {
+      --bg: #262936;
+      --overlay: rgba(38, 41, 54, 0.94);
+      --card: #fffaf5;
+      --border: #d95368;
+      --ink: #382228;
+      --muted: #6e5259;
+      --accent: #d95368;
+      --accent2: #4b86b4;
+      --box: rgba(255, 250, 245, 0.94);
+      --end: #f6e7e9;
+    }
+
+    body.theme-alt {
+      --bg: #1d2b3a;
+      --overlay: rgba(29, 43, 58, 0.95);
+      --card: #f4f9fd;
+      --border: #4b86b4;
+      --ink: #1d2b3a;
+      --muted: #4b637a;
+      --accent: #3d7ea6;
+      --accent2: #d96b52;
+      --box: rgba(244, 249, 253, 0.95);
+      --end: #e2eff7;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+      user-select: none;
+    }
+
+    body { position: relative; cursor: pointer; }
+
+    .launch-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 99;
+      background: var(--overlay);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      cursor: default;
+    }
+    .launch-overlay.hidden { display: none; }
+
+    .launch-card {
+      background: var(--card);
+      border: 3px solid var(--border);
+      border-radius: 12px;
+      padding: clamp(20px, 4vh, 30px) clamp(18px, 4vw, 34px);
+      max-width: 480px;
+      width: 100%;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .launch-title {
+      font-size: clamp(1.3rem, 3vw, 1.7rem);
+      font-weight: 800;
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .launch-sub {
+      font-size: clamp(0.9rem, 1.8vw, 1rem);
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .launch-buttons {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .launch-btn {
+      flex: 1 1 165px;
+      border: 2px solid var(--accent);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.98rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+    .launch-btn .sub { font-size: 0.76rem; font-weight: 600; opacity: 0.85; }
+    .btn-mobile { background: #fff; color: var(--accent); }
+    .btn-pc { background: var(--accent); color: #fff; }
+
+    .scene {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      background: var(--bg) url("assets/images/hallway.webp") center/cover no-repeat;
+      z-index: 1;
+      overflow: hidden;
+    }
+
+    .stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .char-wrap {
+      position: absolute;
+      bottom: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      transform: translateX(-50%);
+      transform-origin: bottom center;
+    }
+
+    #wrap-osaka { left: 34%; z-index: 4; height: min(92dvh, 134vw); }
+    #wrap-chiyo { left: 66%; z-index: 4; height: min(82dvh, 120vw); }
+
+    #wrap-osaka.active { z-index: 12; }
+    #wrap-chiyo.active { z-index: 12; }
+
+    .char {
+      height: 100%;
+      width: auto;
+      object-fit: contain;
+      object-position: bottom center;
+      filter: brightness(0.84);
+    }
+
+    .char-wrap.active .char { filter: brightness(1.03); }
+
+    #wrap-chiyo.fallen {
+      transform: translateX(-50%) translateY(95vh) rotate(24deg);
+    }
+    #wrap-osaka.solo-center {
+      left: 50%;
+      z-index: 12;
+      height: min(95dvh, 138vw);
+    }
+
+    .discord-btn {
+      position: fixed;
+      bottom: 12px;
+      right: clamp(12px, 3vw, 28px);
+      z-index: 45;
+      background: var(--accent2);
+      color: #fff;
+      font-size: clamp(0.8rem, 1.25vw, 0.95rem);
+      font-weight: 700;
+      text-decoration: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 2px solid #fff;
+    }
+
+    .choice-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      bottom: 24dvh;
+      z-index: 30;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      padding: 0 4vw;
+      cursor: default;
+    }
+    .choice-overlay.visible { display: flex; }
+
+    .choice-btn {
+      width: min(88vw, 720px);
+      border: 2px solid var(--accent);
+      border-radius: 8px;
+      padding: clamp(10px, 1.5vh, 14px) 20px;
+      background: var(--box);
+      color: var(--ink);
+      font-size: clamp(0.92rem, 1.75vw, 1.15rem);
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .textbox {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 20;
+      background: var(--box);
+      border-top: 3px solid var(--border);
+      padding: clamp(10px, 1.7vh, 16px) clamp(16px, 5vw, 64px) clamp(10px, 1.4vh, 14px);
+      min-height: clamp(118px, 22dvh, 182px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .textbox.gui-hidden { display: none; }
+
+    .dialogue-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .speaker {
+      font-size: clamp(1.08rem, 2.1vw, 1.45rem);
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .progress {
+      font-size: clamp(0.72rem, 1.1vw, 0.84rem);
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .dialogue-text {
+      font-size: clamp(0.94rem, 1.8vw, 1.2rem);
+      line-height: 1.42;
+      color: var(--ink);
+      font-weight: 500;
+      min-height: 2.8em;
+      max-width: 940px;
+    }
+
+    .vn-menu {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: clamp(0.74rem, 1.15vw, 0.86rem);
+      color: var(--muted);
+      padding-right: 215px;
+    }
+
+    .menu-links {
+      display: flex;
+      gap: clamp(8px, 1.6vw, 16px);
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .menu-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+    .menu-btn.active-mode {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    .click-prompt {
+      color: var(--accent);
+      font-style: italic;
+      font-weight: 700;
+    }
+
+    body.mode-mobile .discord-btn {
+      top: 10px;
+      bottom: auto;
+      right: 10px;
+      padding: 6px 10px;
+      font-size: 0.74rem;
+    }
+    body.mode-mobile .vn-menu { padding-right: 0; }
+    body.mode-mobile #wrap-osaka { left: 32%; height: 76dvh; bottom: 0; }
+    body.mode-mobile #wrap-chiyo { left: 68%; height: 68dvh; bottom: 0; }
+    body.mode-mobile #wrap-osaka.solo-center { left: 50%; height: 80dvh; }
+
+    body.mode-mobile .textbox {
+      min-height: 22dvh;
+      padding: 10px 14px;
+      gap: 6px;
+    }
+    body.mode-mobile .speaker { font-size: 1.04rem; }
+    body.mode-mobile .dialogue-text { font-size: 0.92rem; line-height: 1.36; min-height: 3.4em; }
+    body.mode-mobile .choice-overlay { bottom: 24dvh; gap: 8px; }
+    body.mode-mobile .choice-btn { width: 92vw; padding: 9px 14px; font-size: 0.88rem; }
+
+    .end-screen {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: var(--end);
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      cursor: default;
+    }
+    .end-screen.visible { display: flex; }
+
+    .end-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      max-width: min(90vw, 480px);
+      width: 100%;
+      text-align: center;
+    }
+
+    .pub-banner {
+      width: 100%;
+      max-width: 440px;
+      height: auto;
+      object-fit: contain;
+      border-radius: 8px;
+      display: block;
+      margin-bottom: 4px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    }
+
+    .end-discord-btn {
+      background: var(--accent2);
+      color: #fff;
+      font-size: clamp(1rem, 2vw, 1.22rem);
+      font-weight: 700;
+      text-decoration: none;
+      padding: 14px 28px;
+      border-radius: 10px;
+      border: 2px solid #fff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      width: 100%;
+      max-width: 380px;
+      display: inline-block;
+    }
+
+    .replay-btn {
+      margin-top: 10px;
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <audio id="bgm" src="assets/audio/bgm.mp3" loop preload="auto"></audio>
+
+  <div class="launch-overlay" id="launchOverlay">
+    <div class="launch-card">
+      <h1 class="launch-title" id="launchTitle" title="Double-clique pour changer les couleurs">Couloir du Lycée — Présentation</h1>
+      <p class="launch-sub">Choisis ton format d'affichage pour commencer :</p>
+      <div class="launch-buttons">
+        <button type="button" class="launch-btn btn-mobile" id="btnStartMobile">
+          <span>📱 Petit écran</span>
+          <span class="sub">Vertical / Compact</span>
+        </button>
+        <button type="button" class="launch-btn btn-pc" id="btnStartPC">
+          <span>🖥️ Grand écran</span>
+          <span class="sub">PC / Ordinateur</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="scene" id="scene">
+    <main class="stage" aria-hidden="true">
+      <div id="wrap-osaka" class="char-wrap">
+        <img id="img-osaka" class="char" src="assets/images/osaka/idle.webp" alt="Osaka" />
+      </div>
+      <div id="wrap-chiyo" class="char-wrap">
+        <img id="img-chiyo" class="char" src="assets/images/chiyo/idle.webp" alt="Chiyo-chan" />
+      </div>
+    </main>
+  </div>
+
+  <a class="discord-btn" href="https://discord.gg/WFa97ET7DR" target="_blank" rel="noopener noreferrer">
+    Rejoindre le serveur Discord ▶
+  </a>
+
+  <div class="choice-overlay" id="choiceOverlay"></div>
+
+  <section class="textbox" id="vnBox">
+    <div class="dialogue-head">
+      <div class="speaker" id="speakerName" title="Double-clique pour changer les couleurs">Chiyo-chan</div>
+      <div class="progress" id="progressPill">1</div>
+    </div>
+    <p class="dialogue-text" id="dialogueText"></p>
+    <div class="vn-menu">
+      <div class="menu-links">
+        <button type="button" class="menu-btn" id="btnBack">Retour</button>
+        <button type="button" class="menu-btn" id="btnAuto">Auto : OFF</button>
+        <button type="button" class="menu-btn" id="btnSound">Son : ON</button>
+        <button type="button" class="menu-btn" id="btnScreenMode">Format : PC</button>
+        <button type="button" class="menu-btn" id="btnFullscreen">Plein écran</button>
+      </div>
+      <span class="click-prompt" id="clickPrompt">Clique n'importe où ▶</span>
+    </div>
+  </section>
+
+  <div class="end-screen" id="endScreen">
+    <div class="end-container">
+      <img class="pub-banner" src="assets/images/8a750193.jpg" alt="To ty Serveur de communauté" />
+      <a class="end-discord-btn" href="https://discord.gg/WFa97ET7DR" target="_blank" rel="noopener noreferrer">
+        Rejoindre le serveur Discord ▶
+      </a>
+      <button type="button" class="replay-btn" id="replayBtn">↺ Rejouer</button>
+    </div>
+  </div>
+
+  <script>
+    const SPRITE_PATH = {
+      osaka: {
+        idle: "assets/images/osaka/idle.webp",
+        explain: "assets/images/osaka/explain.webp",
+        shock: "assets/images/osaka/shock.webp",
+        embarrassed: "assets/images/osaka/embarrassed.webp"
+      },
+      chiyo: {
+        idle: "assets/images/chiyo/idle.webp",
+        happy: "assets/images/chiyo/happy.webp",
+        shock: "assets/images/chiyo/shock.webp",
+        embarrassed: "assets/images/chiyo/embarrassed.webp"
+      }
+    };
+
+    Object.values(SPRITE_PATH).forEach(set =>
+      Object.values(set).forEach(src => { const i = new Image(); i.src = src; })
+    );
+
+    const CHARS = {
+      osaka: { name: "Osaka", color: "#9c3648", pitch: 340, wrap: document.getElementById("wrap-osaka"), img: document.getElementById("img-osaka") },
+      chiyo: { name: "Chiyo-chan", color: "#c95f2e", pitch: 510, wrap: document.getElementById("wrap-chiyo"), img: document.getElementById("img-chiyo") }
+    };
+
+    const NODES = {
+      s1:  { who: "chiyo", mood: "happy", text: "Bonjour ! On est dans le couloir du lycée aujourd'hui pour te présenter notre serveur Discord !", next: "s2" },
+      s2:  { who: "osaka", mood: "explain", text: "America ya ! … Hallo ! How are you today ?", next: "s3" },
+      s3:  { who: "chiyo", mood: "shock", text: "Quoi ?! Osaka, pourquoi tu parles en américain d'un coup ?! On est en plein milieu de la présentation !", next: "s4" },
+      s4:  { who: "osaka", mood: "embarrassed", text: "Euh… pardon, j'ai buggé en pensant aux films américains…", next: "s5" },
+      s5:  { who: "chiyo", mood: "happy", text: "Bon, reprenons ! C'est une communauté conviviale pour discuter de mangas, d'animés, de jeux, ou de tout et de rien.", next: "s6" },
+      s6:  { who: "osaka", mood: "explain", text: "Surtout de Sata Andagi. Et si t'as faim, on a plein de recettes imaginaires.", next: "s7" },
+      s7:  { who: "chiyo", mood: "happy", text: "Il n'y a pas que ça ! C'est un lieu pour se poser, se faire des amis et partager ses passions tranquille.", next: "s8" },
+      s8:  { who: "osaka", mood: "embarrassed", text: "Moi ce matin j'ai mis du sel dans mon thé à la place du sucre… j'ai pris une gorgée et j'étais en sueur.", next: "s9" },
+      s9:  { who: "chiyo", mood: "shock", text: "Du sel dans ton thé ?! Mais comment t'as fait pour pas le voir ?!", next: "s10" },
+      s10: { who: "osaka", mood: "explain", text: "Les boîtes se ressemblaient… et puis ça fait une bonne histoire à raconter dans le salon général.", next: "s11" },
+      s11: { who: "chiyo", mood: "happy", text: "Oui, on a des salons pour les dessins, la musique, les mèmes, et des rôles pour choisir ce qui t'intéresse.", next: "s12" },
+      s12: { who: "osaka", mood: "explain", text: "Dis Chiyo-chan, si je dis que le serveur est sponsorisé par la NASA, les gens vont nous croire ?", next: "s13" },
+      s13: { who: "chiyo", mood: "shock", text: "La NASA ?! Mais non Osaka, n'invente pas des dingueries pareilles, les gens vont croire qu'on est folles !", next: "s14" },
+      s14: { who: "osaka", mood: "embarrassed", text: "Bon d'accord… j'ai peut-être poussé le délire un peu trop loin…", next: "s15" },
+      s15: { who: "chiyo", mood: "happy", text: "Oui, pas de faux concours ni de gros mensonges : juste un bon serveur classique et accueillant.", next: "s16" },
+      s16: { who: "osaka", mood: "explain", text: "Sauf quand quelqu'un demande si ton père va débarquer en vocal dire 'Hello everynyan'.", next: "s17" },
+      s17: { who: "chiyo", mood: "embarrassed", text: "Arrête de rappeler ça… j'ai déjà assez honte quand j'y repense.", next: "s18" },
+      s18: { who: "osaka", mood: "explain", text: "En vrai, c'est drôle. Et le serveur reste super chill pour discuter quand on a du temps libre.", next: "s19" },
+      s19: { who: "chiyo", mood: "happy", text: "On fait des soirées jeux ou des discussions tranquilles en vocal de temps en temps, sans aucune pression.", next: "s20" },
+      s20: { who: "osaka", mood: "explain", text: "Et même si tu parles pas beaucoup, tu peux juste passer lire et réagir aux messages.", next: "s21" },
+      s21: { who: "chiyo", mood: "happy", text: "Tout le monde est le bienvenu, que tu sois là pour discuter ou juste pour traîner un peu.", next: "s22" },
+      s22: { who: "osaka", mood: "shock", text: "Oh non… attends… j'ai oublié si j'ai éteint le gaz avant de sortir de chez moi !!", next: "s23" },
+      s23: { who: "chiyo", mood: "shock", text: "Quoi ?! Mais on est au lycée là, tu peux pas vérifier maintenant, tu paniques pour rien !", next: "s24" },
+      s24: { who: "osaka", mood: "embarrassed", text: "Ouf… j'ai pris le train ce matin, j'avais pas allumé le gaz… quelle frayeur.", next: "s25" },
+      s25: { who: "chiyo", mood: "happy", text: "Tu vois, respire un bon coup ! On arrive bientôt à la fin de la présentation.", next: "s26" },
+      s26: { who: "osaka", mood: "explain", text: "Au fait Chiyo-chan, si je détache tes couettes là maintenant, tu crois que tu peux voler jusqu'au bout du couloir ?", next: "s27" },
+      s27: { who: "chiyo", mood: "shock", text: "Quoi ?! Non, recule !! Mes couettes ne se détachent pas, arrête de dire ça !", next: "s28" },
+      s28: { who: "chiyo", mood: "embarrassed", event: "chiyo_fall", hideGui: 750, text: "Aïe… j'ai reculé trop vite et j'ai glissé sur mon cartable…", next: "s29" },
+      s29: { who: "osaka", mood: "shock", text: "Aïe… elle a fait un vol plané au-dessus de ses cahiers…", next: "s30" },
+      s30: { who: "osaka", mood: "embarrassed", event: "osaka_solo", hideGui: 500, text: "Bon bah elle ramasse ses feuilles par terre… je finis toute seule.", next: "s31" },
+      s31: { who: "osaka", mood: "explain", text: "Franchement, le serveur est cool. L'ambiance est détendue et personne ne se prend la tête.", next: "s32" },
+      s32: { who: "osaka", mood: "explain", text: "Tu peux passer quand tu veux pour discuter ou voir ce qui se raconte dans les salons.",
+        choices: [
+          { label: "« Je passerai jeter un coup d'œil ! »", next: "s33" },
+          { label: "« Ça a l'air sympa comme ambiance. »", next: "s33" }
+        ]
+      },
+      s33: { who: "osaka", mood: "explain", text: "On t'attend sur le serveur Discord, sans sel dans le thé cette fois.", next: "s34" },
+      s34: { who: "osaka", mood: "explain", text: "Clique sur le bouton juste en dessous pour rejoindre… Sata Andagi !", next: null }
+    };
+
+    const TOTAL_APPROX = 34;
+    let history = ["s1"];
+    let launched = false;
+    let isMobileMode = false;
+    let typing = false;
+    let autoPlay = false;
+    let awaitingChoice = false;
+    let guiHidden = false;
+    let soundEnabled = true;
+    let bgmStarted = false;
+    let ended = false;
+    let currentText = "";
+    let timer = null, autoTimer = null, eventTimer = null, guiTimer = null, audioCtx = null;
+
+    const $ = id => document.getElementById(id);
+    const bgm = $("bgm");
+    bgm.volume = 0.28;
+
+    function toggleTheme() { document.body.classList.toggle("theme-alt"); }
+
+    function requestFullscreen() {
+      const el = document.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (req) {
+        const p = req.call(el);
+        if (p && p.catch) p.catch(() => {});
+      }
+    }
+
+    function applyScreenMode(mobile) {
+      isMobileMode = mobile;
+      document.body.classList.toggle("mode-mobile", mobile);
+      $("btnScreenMode").textContent = mobile ? "Format : Mobile" : "Format : PC";
+    }
+
+    function ensureAudio() {
+      if (!soundEnabled) return;
+      if (!bgmStarted) {
+        bgm.play().then(() => { bgmStarted = true; }).catch(() => {});
+      }
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    }
+
+    function playTone(freq, endFreq, dur, vol, type = "sine") {
+      if (!soundEnabled || !audioCtx) return;
+      try {
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== freq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.01);
+      } catch (_) {}
+    }
+
+    const playBlip = who => playTone((CHARS[who]?.pitch || 400) + (Math.random() * 18 - 9), CHARS[who]?.pitch || 400, 0.03, 0.02, "triangle");
+    const playThud = () => playTone(135, 36, 0.22, 0.22, "sine");
+    const playClick = () => playTone(620, 620, 0.045, 0.04, "sine");
+
+    function hideChoices() {
+      awaitingChoice = false;
+      $("choiceOverlay").classList.remove("visible");
+      $("choiceOverlay").innerHTML = "";
+    }
+
+    function showChoices(choices) {
+      awaitingChoice = true;
+      clearTimeout(autoTimer);
+      const box = $("choiceOverlay");
+      box.innerHTML = "";
+      choices.forEach(ch => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "choice-btn";
+        btn.textContent = ch.label;
+        btn.addEventListener("click", e => {
+          e.stopPropagation();
+          ensureAudio();
+          playClick();
+          hideChoices();
+          history.push(ch.next);
+          renderCurrent(true);
+        });
+        box.appendChild(btn);
+      });
+      box.classList.add("visible");
+      $("clickPrompt").textContent = "Choisis une réponse";
+    }
+
+    function setGuiHidden(hidden) {
+      guiHidden = hidden;
+      $("vnBox").classList.toggle("gui-hidden", hidden);
+    }
+
+    function syncScene(isFresh) {
+      clearTimeout(eventTimer);
+      const moods = { osaka: "idle", chiyo: "idle" };
+      let chiyoFallen = false;
+      let osakaSolo = false;
+
+      const last = history.length - 1;
+      const cur = NODES[history[last]];
+
+      for (let i = 0; i < history.length; i++) {
+        const n = NODES[history[i]];
+        const freshCur = (i === last && isFresh);
+        if (n.event === "chiyo_fall" && !freshCur) chiyoFallen = true;
+        if (n.event === "osaka_solo") osakaSolo = true;
+      }
+
+      moods[cur.who] = cur.mood || (cur.who === "osaka" ? "explain" : "happy");
+
+      CHARS.chiyo.wrap.classList.remove("fallen");
+      CHARS.osaka.wrap.classList.remove("solo-center");
+
+      Object.entries(moods).forEach(([k, m]) => {
+        const src = SPRITE_PATH[k][m];
+        if (!CHARS[k].img.src.endsWith(src)) CHARS[k].img.src = src;
+      });
+
+      if (chiyoFallen) CHARS.chiyo.wrap.classList.add("fallen");
+      if (osakaSolo) CHARS.osaka.wrap.classList.add("solo-center");
+
+      if (isFresh && cur.event === "chiyo_fall") {
+        eventTimer = setTimeout(() => {
+          CHARS.chiyo.wrap.classList.add("fallen");
+          playThud();
+        }, 200);
+      }
+    }
+
+    function openEnd() {
+      ended = true;
+      autoPlay = false;
+      clearTimeout(autoTimer);
+      playClick();
+      $("endScreen").classList.add("visible");
+    }
+
+    function scheduleAuto() {
+      clearTimeout(autoTimer);
+      if (!autoPlay || ended || awaitingChoice || guiHidden) return;
+      const node = NODES[history[history.length - 1]];
+      if (node.choices) return;
+      autoTimer = setTimeout(() => {
+        if (node.next) {
+          history.push(node.next);
+          renderCurrent(true);
+        } else {
+          openEnd();
+        }
+      }, 2400);
+    }
+
+    function startTyping(node) {
+      clearInterval(timer);
+      clearTimeout(autoTimer);
+      currentText = node.text;
+      $("dialogueText").textContent = "";
+      typing = true;
+      let pos = 0;
+      timer = setInterval(() => {
+        const ch = currentText.charAt(pos);
+        $("dialogueText").textContent += ch;
+        if (pos % 3 === 0 && ch.trim() !== "") playBlip(node.who);
+        pos++;
+        if (pos >= currentText.length) {
+          clearInterval(timer);
+          typing = false;
+          if (node.choices) showChoices(node.choices);
+          else scheduleAuto();
+        }
+      }, 20);
+    }
+
+    function renderCurrent(isFresh = true) {
+      hideChoices();
+      clearTimeout(guiTimer);
+      clearInterval(timer);
+      clearTimeout(autoTimer);
+
+      const node = NODES[history[history.length - 1]];
+      const actor = CHARS[node.who];
+      syncScene(isFresh);
+
+      Object.entries(CHARS).forEach(([k, c]) => c.wrap.classList.toggle("active", k === node.who));
+      $("speakerName").textContent = actor.name;
+      $("speakerName").style.color = actor.color;
+      $("progressPill").textContent = `${history.length} / ${TOTAL_APPROX}`;
+      $("clickPrompt").textContent = node.next === null && !node.choices ? "Clique pour terminer ▶" : "Clique n'importe où ▶";
+
+      if (isFresh && node.hideGui) {
+        setGuiHidden(true);
+        $("dialogueText").textContent = "";
+        typing = false;
+        guiTimer = setTimeout(() => {
+          setGuiHidden(false);
+          startTyping(node);
+        }, node.hideGui);
+      } else {
+        setGuiHidden(false);
+        startTyping(node);
+      }
+    }
+
+    function handleNext() {
+      if (!launched || ended || awaitingChoice) return;
+      ensureAudio();
+      const node = NODES[history[history.length - 1]];
+
+      if (guiHidden) {
+        clearTimeout(guiTimer);
+        setGuiHidden(false);
+        startTyping(node);
+        return;
+      }
+
+      if (typing) {
+        clearInterval(timer);
+        $("dialogueText").textContent = currentText;
+        typing = false;
+        if (node.choices) showChoices(node.choices);
+        else scheduleAuto();
+        return;
+      }
+
+      if (node.next) {
+        history.push(node.next);
+        renderCurrent(true);
+      } else {
+        openEnd();
+      }
+    }
+
+    function start(mobile) {
+      applyScreenMode(mobile);
+      requestFullscreen();
+      launched = true;
+      $("launchOverlay").classList.add("hidden");
+      ensureAudio();
+      playClick();
+      renderCurrent(true);
+    }
+
+    $("launchTitle").addEventListener("dblclick", e => { e.stopPropagation(); toggleTheme(); });
+    $("speakerName").addEventListener("dblclick", e => { e.stopPropagation(); toggleTheme(); });
+    $("btnStartMobile").addEventListener("click", e => { e.stopPropagation(); start(true); });
+    $("btnStartPC").addEventListener("click", e => { e.stopPropagation(); start(false); });
+    $("btnScreenMode").addEventListener("click", e => { e.stopPropagation(); applyScreenMode(!isMobileMode); });
+    $("btnFullscreen").addEventListener("click", e => { e.stopPropagation(); requestFullscreen(); });
+
+    $("replayBtn").addEventListener("click", e => {
+      e.stopPropagation();
+      playClick();
+      $("endScreen").classList.remove("visible");
+      ended = false;
+      history = ["s1"];
+      renderCurrent(true);
+    });
+
+    $("btnBack").addEventListener("click", e => {
+      e.stopPropagation();
+      ensureAudio();
+      if (!ended && history.length > 1) {
+        history.pop();
+        renderCurrent(false);
+      }
+    });
+
+    $("btnAuto").addEventListener("click", e => {
+      e.stopPropagation();
+      ensureAudio();
+      if (ended) return;
+      autoPlay = !autoPlay;
+      $("btnAuto").textContent = autoPlay ? "Auto : ON" : "Auto : OFF";
+      $("btnAuto").classList.toggle("active-mode", autoPlay);
+      if (autoPlay && !typing && !awaitingChoice && !guiHidden) scheduleAuto();
+      else clearTimeout(autoTimer);
+    });
+
+    $("btnSound").addEventListener("click", e => {
+      e.stopPropagation();
+      soundEnabled = !soundEnabled;
+      $("btnSound").textContent = soundEnabled ? "Son : ON" : "Son : OFF";
+      $("btnSound").classList.toggle("active-mode", !soundEnabled);
+      bgm.muted = !soundEnabled;
+      if (soundEnabled) ensureAudio();
+    });
+
+    document.addEventListener("click", e => {
+      if (!launched || ended || awaitingChoice) return;
+      if (e.target.closest("a, button, .launch-overlay")) return;
+      handleNext();
+    });
+
+    document.addEventListener("keydown", e => {
+      if (!launched || ended || awaitingChoice) return;
+      if (e.code === "Space" || e.code === "Enter" || e.code === "ArrowRight") {
+        if (document.activeElement && document.activeElement.tagName === "A") return;
+        e.preventDefault();
+        handleNext();
+      } else if (e.code === "ArrowLeft" && history.length > 1) {
+        e.preventDefault();
+        history.pop();
+        renderCurrent(false);
+      }
+    });
+  </script>
+</body>
+</html>
